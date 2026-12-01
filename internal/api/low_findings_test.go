@@ -123,6 +123,13 @@ func TestScheduleOwnerAccessIsChecked(t *testing.T) {
 		if r := run(t, scID); r.JobID == nil {
 			t.Errorf("run = %v, want a job", r.Err)
 		}
+		// The job lists under scheduled=true, and not under scheduled=false.
+		for q, want := range map[string]float64{"true": 1, "false": 0} {
+			got := admin.mustDo("GET", "/api/v1/jobs?scheduleId="+scID+"&scheduled="+q, nil, 200)
+			if got["total"].(float64) != want {
+				t.Errorf("scheduled=%s: total = %v, want %v", q, got["total"], want)
+			}
+		}
 	})
 
 	revocations := map[string]func(bobID, grantID string){

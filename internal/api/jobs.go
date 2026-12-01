@@ -27,7 +27,7 @@ func (h *Handlers) ListJobs(ctx context.Context, req apigen.ListJobsRequestObjec
 	p := req.Params
 	items, total, err := h.Store.ListJobs(ctx,
 		store.JobFilter{Status: string(deref(p.Status)), TemplateID: p.JobTemplateId, ScheduleID: p.ScheduleId,
-			SyncInventoryID: p.SyncInventoryId, ReadableBy: readableBy(ctx)},
+			Scheduled: p.Scheduled, SyncInventoryID: p.SyncInventoryId, ReadableBy: readableBy(ctx)},
 		pageOf(p.Limit, p.Offset))
 	if err != nil {
 		return nil, err

@@ -264,6 +264,10 @@ type JobFilter struct {
 	Status     string
 	TemplateID *uuid.UUID
 	ScheduleID *uuid.UUID
+	// Scheduled, if set, keeps only jobs a schedule launched (true) or only
+	// the others (false). It goes by launch type, so jobs of a deleted
+	// schedule still count as scheduled.
+	Scheduled *bool
 	// SyncInventoryID limits the list to the inventory's sync jobs.
 	SyncInventoryID *uuid.UUID
 	// ReadableBy, if set, limits the list to jobs that user launched, whose
@@ -287,6 +291,13 @@ func (s *Store) ListJobs(ctx context.Context, f JobFilter, page Page) ([]Job, in
 	if f.ScheduleID != nil {
 		q.args = append(q.args, *f.ScheduleID)
 		conds = append(conds, `j.schedule_id = $`+strconv.Itoa(len(q.args)))
+	}
+	if f.Scheduled != nil {
+		if *f.Scheduled {
+			conds = append(conds, `j.launch_type = 'schedule'`)
+		} else {
+			conds = append(conds, `j.launch_type <> 'schedule'`)
+		}
 	}
 	if f.SyncInventoryID != nil {
 		q.args = append(q.args, *f.SyncInventoryID)

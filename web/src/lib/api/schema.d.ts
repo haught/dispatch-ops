@@ -4939,6 +4939,8 @@ export interface operations {
                 status?: components["schemas"]["JobStatus"];
                 jobTemplateId?: string;
                 scheduleId?: string;
+                /** @description true lists only jobs a schedule launched; false only the others */
+                scheduled?: boolean;
                 /** @description Only the sync jobs of this inventory */
                 syncInventoryId?: string;
             };

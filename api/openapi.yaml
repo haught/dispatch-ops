@@ -1978,6 +1978,11 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: scheduled
+          in: query
+          description: true lists only jobs a schedule launched; false only the others
+          schema:
+            type: boolean
         - name: syncInventoryId
           in: query
           description: Only the sync jobs of this inventory
