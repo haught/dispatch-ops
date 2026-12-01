@@ -100,7 +100,7 @@
 											: [t.entrypoint, ...t.arguments].join(' ')}</code
 									>
 								</td>
-								<td>
+								<td class="row-actions">
 									<button onclick={() => (launchTemplate = t)}>Launch</button>
 								</td>
 							</tr>
