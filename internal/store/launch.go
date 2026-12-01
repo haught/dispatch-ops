@@ -33,14 +33,20 @@ func (e *LaunchError) Error() string { return e.Msg }
 
 // CheckAllowed returns a LaunchError if o overrides a field t doesn't
 // allow to be overridden, or overrides one with a value no launcher may
-// give (see CheckValues).
+// give (see CheckValues). Extra vars that only answer t's survey are
+// allowed even if t doesn't prompt for extra vars, and must be answers the
+// survey accepts; a required question without a default must be answered.
 func (o LaunchOverrides) CheckAllowed(t JobTemplate) error {
+	onlySurvey := len(t.Survey) > 0
+	for k := range o.ExtraVars {
+		onlySurvey = onlySurvey && isSurveyVar(t.Survey, k)
+	}
 	for _, f := range []struct {
 		name string
 		set  bool
 	}{
 		{"inventory", o.InventoryID != nil},
-		{"extraVars", o.ExtraVars != nil},
+		{"extraVars", o.ExtraVars != nil && !onlySurvey},
 		{"limit", o.Limit != nil},
 		{"command", o.Command != nil},
 		{"tags", o.Tags != nil},
@@ -49,6 +55,9 @@ func (o LaunchOverrides) CheckAllowed(t JobTemplate) error {
 		if f.set && !slices.Contains(t.AllowOverrides, f.name) {
 			return &LaunchError{fmt.Sprintf("the job template does not allow overriding %q at launch", f.name)}
 		}
+	}
+	if err := checkSurveyAnswers(t.Survey, o.ExtraVars); err != nil {
+		return err
 	}
 	return o.CheckValues()
 }
@@ -109,6 +118,11 @@ func resolveJobConfig(ctx context.Context, db querier, t JobTemplate, o LaunchOv
 		cfg.InventoryID = o.InventoryID
 	}
 	maps.Copy(cfg.ExtraVars, o.ExtraVars)
+	for _, q := range t.Survey {
+		if _, answered := o.ExtraVars[q.Variable]; !answered && q.Default != nil {
+			cfg.ExtraVars[q.Variable] = q.Default
+		}
+	}
 	if o.Limit != nil {
 		cfg.Limit = *o.Limit
 	}

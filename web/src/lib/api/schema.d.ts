@@ -2197,6 +2197,30 @@ export interface components {
         Verbosity: number;
         /** @enum {string} */
         OverridableField: "inventory" | "extraVars" | "limit" | "command" | "tags" | "skipTags";
+        /**
+         * @description A question a launcher answers, which sets the extra var `variable`.
+         *     `min` and `max` bound a `text` or `textarea` answer's length, or an
+         *     `integer` or `float` answer's value. `choices` are the answers a
+         *     `choice` question accepts, and the items a `multichoice` answer (a
+         *     list) may hold. An unanswered question gets its `default`, if any;
+         *     a `required` one without a default must be answered.
+         */
+        SurveyQuestion: {
+            variable: string;
+            label: string;
+            description?: string;
+            /** @enum {string} */
+            type: "text" | "textarea" | "integer" | "float" | "choice" | "multichoice";
+            required: boolean;
+            /** Format: double */
+            min?: number;
+            /** Format: double */
+            max?: number;
+            /** @description A string, a number or (for `multichoice`) a list of strings */
+            default?: unknown;
+            choices?: string[];
+        };
+        Survey: components["schemas"]["SurveyQuestion"][];
         JobTemplate: {
             /** Format: uuid */
             id: string;
@@ -2229,6 +2253,7 @@ export interface components {
             verbosity: number;
             timeoutSeconds: number;
             allowOverrides: components["schemas"]["OverridableField"][];
+            survey: components["schemas"]["Survey"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2260,6 +2285,7 @@ export interface components {
             /** @default 3600 */
             timeoutSeconds: number;
             allowOverrides?: components["schemas"]["OverridableField"][];
+            survey?: components["schemas"]["Survey"];
         };
         JobTemplateUpdate: {
             name?: components["schemas"]["Name"];
@@ -2285,6 +2311,7 @@ export interface components {
             verbosity?: components["schemas"]["Verbosity"];
             timeoutSeconds?: number;
             allowOverrides?: components["schemas"]["OverridableField"][];
+            survey?: components["schemas"]["Survey"];
         };
         JobTemplateList: {
             items: components["schemas"]["JobTemplate"][];
@@ -2295,6 +2322,9 @@ export interface components {
             inventoryId?: string;
             /**
              * @description Merged over the template's extra vars (top-level keys replace).
+             *     Answers to the template's survey are accepted even if the
+             *     template doesn't prompt for extra vars, and must be answers the
+             *     survey accepts.
              *     Names starting with `ansible_` and keys or string values with
              *     Jinja (`{{`, `{%` or `{#`) are refused: Ansible would use them
              *     to connect, or evaluate them, with the job's credentials at hand.

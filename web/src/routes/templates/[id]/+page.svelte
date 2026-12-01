@@ -15,12 +15,14 @@
 	import ResourceAccess from '#lib/components/ResourceAccess.svelte';
 	import Schedules from '#lib/components/Schedules.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import SurveyEditor from '#lib/components/SurveyEditor.svelte';
 	import TabPanel from '#lib/components/TabPanel.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import TemplateForm from '#lib/components/TemplateForm.svelte';
 	import { fmtDuration, fmtSeconds, fmtTime, fmtVars } from '#lib/format.js';
 	import { can, canSeeAccess, loadMyGrants } from '#lib/permissions.svelte.js';
 	import { activeTab, selectTab, type Tab } from '#lib/tabs.svelte.js';
+	import { fromDraft, toDraft, type SurveyDraft } from '#lib/survey.js';
 	import { loadTemplateRefs, noRefs, type Ref, type TemplateRefs } from '#lib/templateRefs.js';
 
 	let template = $state<JobTemplate | null>(null);
@@ -35,6 +37,11 @@
 	// Names of what the template uses.
 	let uses = $state<TemplateRefs>(noRefs);
 
+	let survey = $state<SurveyDraft[]>([]);
+	let surveySaving = $state(false);
+	let surveyMessage = $state('');
+	let surveyError = $state('');
+
 	let notifSaving = $state(false);
 	let notifMessage = $state('');
 	let notifError = $state('');
@@ -45,6 +52,7 @@
 
 	const tabs = $derived<Tab[]>([
 		{ id: 'details', label: 'Details' },
+		{ id: 'survey', label: 'Survey' },
 		{ id: 'schedules', label: 'Schedules' },
 		{ id: 'notifications', label: 'Notifications' },
 		{ id: 'jobs', label: 'Jobs' },
@@ -100,6 +108,7 @@
 					return;
 				}
 				template = data;
+				survey = data.survey.map(toDraft);
 				loadUses(data);
 				loadJobs(tid);
 				loadNotifications(tid);
@@ -124,6 +133,23 @@
 		});
 		if (err) error = errorMessage(err);
 		else goto('/templates');
+	}
+
+	async function saveSurvey(event: SubmitEvent) {
+		event.preventDefault();
+		if (!template) return;
+		surveySaving = true;
+		surveyError = surveyMessage = '';
+		const { data, error: err } = await api.PATCH('/api/v1/job-templates/{jobTemplateId}', {
+			params: { path: { jobTemplateId: template.id } },
+			body: { survey: survey.map(fromDraft) }
+		});
+		surveySaving = false;
+		if (data) {
+			template = data;
+			survey = data.survey.map(toDraft);
+			surveyMessage = 'Saved.';
+		} else surveyError = errorMessage(err);
 	}
 
 	function toggleEvent(targetId: string, ev: NotificationEvent, on: boolean) {
@@ -250,6 +276,44 @@
 				</dl>
 			</section>
 		{/if}
+	</TabPanel>
+
+	<TabPanel id="survey" active={tab}>
+		<section class="card">
+			<h2>Survey</h2>
+			<p class="muted small">
+				Questions launchers answer, each setting an extra variable. They can answer them even if
+				extra variables aren't prompted for.
+			</p>
+			{#if canAdmin}
+				<form onsubmit={saveSurvey}>
+					<SurveyEditor bind:questions={survey} />
+					<p>
+						<button type="submit" disabled={surveySaving}>
+							{surveySaving ? 'Saving…' : 'Save survey'}
+						</button>
+						{#if surveyMessage}<span class="muted">{surveyMessage}</span>{/if}
+						{#if surveyError}<span class="error">{surveyError}</span>{/if}
+					</p>
+				</form>
+			{:else if template.survey.length === 0}
+				<p class="muted">No survey.</p>
+			{:else}
+				<dl>
+					{#each template.survey as q (q.variable)}
+						<dt><code>{q.variable}</code></dt>
+						<dd>
+							{q.label}
+							<span class="muted small"
+								>{q.type}{q.required ? ', required' : ''}{q.default !== undefined
+									? `, default ${JSON.stringify(q.default)}`
+									: ''}</span
+							>
+						</dd>
+					{/each}
+				</dl>
+			{/if}
+		</section>
 	</TabPanel>
 
 	<TabPanel id="schedules" active={tab}>

@@ -11,6 +11,7 @@
 	import { argvError, fmtArgv, fmtSeconds, fmtVars, parseArgv, varsError } from '#lib/format.js';
 	import { buildLaunchRequest, type LaunchValues } from '#lib/overrides.js';
 	import { can } from '#lib/permissions.svelte.js';
+	import { initialAnswer, isNumber, surveyVars, type SurveyAnswer } from '#lib/survey.js';
 	import { loadTemplateRefs, noRefs, type Ref, type TemplateRefs } from '#lib/templateRefs.js';
 	import MatchedHostsDialog from './MatchedHostsDialog.svelte';
 	import VarsField from './VarsField.svelte';
@@ -33,6 +34,10 @@
 		tags: t.tags,
 		skipTags: t.skipTags
 	});
+
+	let answers = $state<SurveyAnswer[]>(
+		t.survey.map((q) => initialAnswer(q, t.extraVars[q.variable]))
+	);
 
 	let dialog: HTMLDialogElement;
 	let refs = $state<TemplateRefs>(noRefs);
@@ -66,7 +71,13 @@
 		(prompted('extraVars') ? varsError(values.extraVars) : '') || commandProblem
 	);
 	const request = $derived(problem ? null : buildLaunchRequest(t, values));
-	const body = $derived(request?.body ?? {});
+	// Survey answers go in extraVars, over what the extra variables field sets.
+	const body = $derived.by(() => {
+		const b = { ...request?.body };
+		const answered = surveyVars(t.survey, answers);
+		if (Object.keys(answered).length) b.extraVars = { ...b.extraVars, ...answered };
+		return b;
+	});
 
 	// What the job will run with: the template's settings with the launch's over them.
 	const inventory = $derived<Ref | null>(
@@ -131,7 +142,7 @@
 
 	async function launch(event: SubmitEvent) {
 		event.preventDefault();
-		if (problem || !request) {
+		if (problem) {
 			error = problem;
 			return;
 		}
@@ -139,7 +150,7 @@
 		error = '';
 		const { data, error: err } = await api.POST('/api/v1/job-templates/{jobTemplateId}/launch', {
 			params: { path: { jobTemplateId: t.id } },
-			body: request.body
+			body
 		});
 		launching = false;
 		if (data) goto(`/jobs/${data.id}`);
@@ -195,6 +206,54 @@
 		</header>
 
 		<div class="body">
+			{#if t.survey.length}
+				<h3>Survey</h3>
+				<div class="form-grid">
+					{#each t.survey as q, i (q.variable)}
+						<label class:wide={q.type === 'textarea' || q.type === 'multichoice'}>
+							<span
+								>{q.label}{#if q.required}<span class="error" aria-hidden="true">
+										*</span
+									>{/if}</span
+							>
+							{#if q.description}<span class="muted small">{q.description}</span>{/if}
+							{#if q.type === 'textarea'}
+								<textarea
+									bind:value={answers[i]}
+									required={q.required}
+									minlength={q.min}
+									maxlength={q.max}
+									rows="3"></textarea>
+							{:else if isNumber(q.type)}
+								<input
+									type="number"
+									bind:value={answers[i]}
+									required={q.required}
+									min={q.min}
+									max={q.max}
+									step={q.type === 'integer' ? 1 : 'any'}
+								/>
+							{:else if q.type === 'choice'}
+								<select bind:value={answers[i]} required={q.required}>
+									{#if !q.required || !q.default}<option value="">—</option>{/if}
+									{#each q.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}
+								</select>
+							{:else if q.type === 'multichoice'}
+								<select multiple bind:value={answers[i]} required={q.required}>
+									{#each q.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}
+								</select>
+							{:else}
+								<input
+									bind:value={answers[i]}
+									required={q.required}
+									minlength={q.min}
+									maxlength={q.max}
+								/>
+							{/if}
+						</label>
+					{/each}
+				</div>
+			{/if}
 			{#if t.allowOverrides.length}
 				<h3>Launch settings</h3>
 				<p class="muted small">
@@ -403,6 +462,10 @@
 
 	.note {
 		margin-top: -0.5rem;
+	}
+
+	.wide {
+		grid-column: 1 / -1;
 	}
 
 	dl {

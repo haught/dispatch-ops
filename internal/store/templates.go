@@ -30,6 +30,7 @@ type JobTemplate struct {
 	Verbosity              int
 	TimeoutSeconds         int
 	AllowOverrides         []string
+	Survey                 []SurveyQuestion
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
 }
@@ -38,13 +39,13 @@ const templateColumns = `t.id, t.name, t.description, t.job_type, t.execution_en
 	t.project_id, t.entrypoint, t.inventory_id,
 	ARRAY(SELECT tc.credential_id FROM job_template_credentials tc WHERE tc.job_template_id = t.id ORDER BY tc.credential_id),
 	t.command, t.arguments, t.extra_vars, t.limit_pattern, t.job_tags, t.skip_tags, t.verbosity,
-	t.timeout_seconds, t.allow_overrides, t.created_at, t.updated_at`
+	t.timeout_seconds, t.allow_overrides, t.survey, t.created_at, t.updated_at`
 
 func (t *JobTemplate) scanTargets() []any {
 	return []any{&t.ID, &t.Name, &t.Description, &t.JobType, &t.ExecutionEnvironmentID,
 		&t.ProjectID, &t.Entrypoint, &t.InventoryID,
 		&t.CredentialIDs, &t.Command, &t.Arguments, &t.ExtraVars, &t.Limit, &t.Tags, &t.SkipTags, &t.Verbosity,
-		&t.TimeoutSeconds, &t.AllowOverrides, &t.CreatedAt, &t.UpdatedAt}
+		&t.TimeoutSeconds, &t.AllowOverrides, &t.Survey, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // JobTemplateFields are a job template's editable fields.
@@ -66,6 +67,7 @@ type JobTemplateFields struct {
 	Verbosity              int
 	TimeoutSeconds         int
 	AllowOverrides         []string
+	Survey                 []SurveyQuestion
 }
 
 // ListJobTemplates returns job templates, by name. If readableBy is set,
@@ -104,12 +106,13 @@ func (s *Store) CreateJobTemplate(ctx context.Context, in JobTemplateFields) (Jo
 		err := tx.QueryRow(ctx, `
 			INSERT INTO job_templates (name, description, job_type, execution_environment_id, project_id, entrypoint,
 				inventory_id, command, arguments, extra_vars, limit_pattern, job_tags, skip_tags, verbosity,
-				timeout_seconds, allow_overrides)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+				timeout_seconds, allow_overrides, survey)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 			RETURNING id`,
 			in.Name, in.Description, in.JobType, in.ExecutionEnvironmentID, in.ProjectID, in.Entrypoint,
 			in.InventoryID, nonNilStrings(in.Command), nonNilStrings(in.Arguments), nonNil(in.ExtraVars), in.Limit,
 			in.Tags, in.SkipTags, in.Verbosity, in.TimeoutSeconds, nonNilStrings(in.AllowOverrides),
+			nonNilSurvey(in.Survey),
 		).Scan(&id)
 		if err != nil {
 			return mapErr(err)
@@ -137,7 +140,7 @@ func (s *Store) UpdateJobTemplate(ctx context.Context, id uuid.UUID, update func
 			ExecutionEnvironmentID: t.ExecutionEnvironmentID, ProjectID: t.ProjectID, Entrypoint: t.Entrypoint,
 			InventoryID: t.InventoryID, CredentialIDs: t.CredentialIDs, Command: t.Command, Arguments: t.Arguments,
 			ExtraVars: t.ExtraVars, Limit: t.Limit, Tags: t.Tags, SkipTags: t.SkipTags, Verbosity: t.Verbosity,
-			TimeoutSeconds: t.TimeoutSeconds, AllowOverrides: t.AllowOverrides,
+			TimeoutSeconds: t.TimeoutSeconds, AllowOverrides: t.AllowOverrides, Survey: t.Survey,
 		}
 		if err := update(&f); err != nil {
 			return err
@@ -145,11 +148,13 @@ func (s *Store) UpdateJobTemplate(ctx context.Context, id uuid.UUID, update func
 		if _, err := tx.Exec(ctx, `
 			UPDATE job_templates SET name = $2, description = $3, execution_environment_id = $4, project_id = $5,
 				entrypoint = $6, inventory_id = $7, command = $8, arguments = $9, extra_vars = $10, limit_pattern = $11,
-				job_tags = $12, skip_tags = $13, verbosity = $14, timeout_seconds = $15, allow_overrides = $16
+				job_tags = $12, skip_tags = $13, verbosity = $14, timeout_seconds = $15, allow_overrides = $16,
+				survey = $17
 			WHERE id = $1`,
 			id, f.Name, f.Description, f.ExecutionEnvironmentID, f.ProjectID, f.Entrypoint, f.InventoryID,
 			nonNilStrings(f.Command), nonNilStrings(f.Arguments), nonNil(f.ExtraVars), f.Limit,
 			f.Tags, f.SkipTags, f.Verbosity, f.TimeoutSeconds, nonNilStrings(f.AllowOverrides),
+			nonNilSurvey(f.Survey),
 		); err != nil {
 			return mapErr(err)
 		}
@@ -184,6 +189,13 @@ func (s *Store) DeleteJobTemplate(ctx context.Context, id uuid.UUID) error {
 func nonNilStrings(s []string) []string {
 	if s == nil {
 		return []string{}
+	}
+	return s
+}
+
+func nonNilSurvey(s []SurveyQuestion) []SurveyQuestion {
+	if s == nil {
+		return []SurveyQuestion{}
 	}
 	return s
 }

@@ -59,6 +59,9 @@ func checkTemplate(f store.JobTemplateFields) error {
 	if err := hostpattern.CheckLimit(f.Limit); err != nil {
 		return badRequest("%s", err)
 	}
+	if err := store.CheckSurvey(f.Survey); err != nil {
+		return badRequest("%s", err)
+	}
 	if t != string(apigen.Ansible) {
 		if f.Tags != "" || f.SkipTags != "" || f.Verbosity != 0 ||
 			overrides(apigen.OverridableFieldTags) || overrides(apigen.OverridableFieldSkipTags) {
@@ -226,6 +229,10 @@ func changesWhatRuns(old store.JobTemplate, f store.JobTemplateFields) string {
 		// A limit can skip whole plays, like a first play that checks, on
 		// localhost, what a later one does on the hosts.
 		return "limit"
+	case (len(old.Survey) > 0 || len(f.Survey) > 0) && !reflect.DeepEqual(old.Survey, f.Survey):
+		// A survey lets launchers set extra vars, and its defaults are
+		// extra vars the job runs with.
+		return "survey"
 	case !sameIDs(old.CredentialIDs, f.CredentialIDs):
 		// Credentials share the job's environment: one's inputs can decide
 		// where another's secrets go (VAULT_ADDR beside VAULT_TOKEN), and one
@@ -293,7 +300,7 @@ func (h *Handlers) CreateJobTemplate(ctx context.Context, req apigen.CreateJobTe
 		InventoryID: b.InventoryId, CredentialIDs: deref(b.CredentialIds), Command: deref(b.Command),
 		Arguments: deref(b.Arguments), ExtraVars: vars(b.ExtraVars), Limit: deref(b.Limit),
 		Tags: deref(b.Tags), SkipTags: deref(b.SkipTags), Verbosity: deref(b.Verbosity),
-		TimeoutSeconds: timeout, AllowOverrides: overridesToStrings(b.AllowOverrides),
+		TimeoutSeconds: timeout, AllowOverrides: overridesToStrings(b.AllowOverrides), Survey: surveyFromAPI(b.Survey),
 	}
 	if err := checkTemplate(f); err != nil {
 		return nil, err
@@ -343,6 +350,7 @@ func (h *Handlers) UpdateJobTemplate(ctx context.Context, req apigen.UpdateJobTe
 			InventoryID: f.InventoryID, CredentialIDs: slices.Clone(f.CredentialIDs), Command: f.Command,
 			Arguments: f.Arguments, ExtraVars: maps.Clone(f.ExtraVars), Limit: f.Limit, Tags: f.Tags,
 			SkipTags: f.SkipTags, Verbosity: f.Verbosity, TimeoutSeconds: f.TimeoutSeconds, AllowOverrides: f.AllowOverrides,
+			Survey: f.Survey,
 		}
 		setIf(&f.Name, b.Name)
 		setIf(&f.Description, b.Description)
@@ -364,6 +372,9 @@ func (h *Handlers) UpdateJobTemplate(ctx context.Context, req apigen.UpdateJobTe
 		}
 		if b.AllowOverrides != nil {
 			f.AllowOverrides = overridesToStrings(b.AllowOverrides)
+		}
+		if b.Survey != nil {
+			f.Survey = surveyFromAPI(b.Survey)
 		}
 		if b.InventoryId.IsSpecified() {
 			f.InventoryID = nil
@@ -506,8 +517,39 @@ func toAPIJobTemplate(t store.JobTemplate) apigen.JobTemplate {
 		InventoryId: t.InventoryID, CredentialIds: nonNilSlice(t.CredentialIDs), Command: nonNilSlice(t.Command),
 		Arguments: nonNilSlice(t.Arguments), ExtraVars: t.ExtraVars, Limit: t.Limit, Tags: t.Tags,
 		SkipTags: t.SkipTags, Verbosity: t.Verbosity, TimeoutSeconds: t.TimeoutSeconds, AllowOverrides: overrides,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Survey: toAPISurvey(t.Survey), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
+}
+
+func surveyFromAPI(s *apigen.Survey) []store.SurveyQuestion {
+	if s == nil {
+		return nil
+	}
+	out := make([]store.SurveyQuestion, len(*s))
+	for i, q := range *s {
+		out[i] = store.SurveyQuestion{
+			Variable: q.Variable, Label: q.Label, Description: deref(q.Description), Type: string(q.Type),
+			Required: q.Required, Min: q.Min, Max: q.Max, Default: q.Default, Choices: deref(q.Choices),
+		}
+	}
+	return out
+}
+
+func toAPISurvey(qs []store.SurveyQuestion) apigen.Survey {
+	out := make(apigen.Survey, len(qs))
+	for i, q := range qs {
+		out[i] = apigen.SurveyQuestion{
+			Variable: q.Variable, Label: q.Label, Type: apigen.SurveyQuestionType(q.Type),
+			Required: q.Required, Min: q.Min, Max: q.Max, Default: q.Default,
+		}
+		if q.Description != "" {
+			out[i].Description = &q.Description
+		}
+		if q.Choices != nil {
+			out[i].Choices = &q.Choices
+		}
+	}
+	return out
 }
 
 func toAPIJob(j store.Job) apigen.Job {

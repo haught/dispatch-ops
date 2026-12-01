@@ -4452,6 +4452,55 @@ components:
       type: string
       enum: [inventory, extraVars, limit, command, tags, skipTags]
 
+    SurveyQuestion:
+      type: object
+      description: |
+        A question a launcher answers, which sets the extra var `variable`.
+        `min` and `max` bound a `text` or `textarea` answer's length, or an
+        `integer` or `float` answer's value. `choices` are the answers a
+        `choice` question accepts, and the items a `multichoice` answer (a
+        list) may hold. An unanswered question gets its `default`, if any;
+        a `required` one without a default must be answered.
+      required: [variable, label, type, required]
+      additionalProperties: false
+      properties:
+        variable:
+          type: string
+          minLength: 1
+          maxLength: 128
+        label:
+          type: string
+          minLength: 1
+          maxLength: 256
+        description:
+          type: string
+          maxLength: 1024
+        type:
+          type: string
+          enum: [text, textarea, integer, float, choice, multichoice]
+        required:
+          type: boolean
+        min:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        default:
+          description: A string, a number or (for `multichoice`) a list of strings
+        choices:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 1024
+
+    Survey:
+      type: array
+      maxItems: 100
+      items:
+        $ref: "#/components/schemas/SurveyQuestion"
+
     JobTemplate:
       type: object
       required:
@@ -4473,6 +4522,7 @@ components:
         - verbosity
         - timeoutSeconds
         - allowOverrides
+        - survey
         - createdAt
         - updatedAt
       properties:
@@ -4534,6 +4584,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OverridableField"
+        survey:
+          $ref: "#/components/schemas/Survey"
         createdAt:
           type: string
           format: date-time
@@ -4596,6 +4648,8 @@ components:
           uniqueItems: true
           items:
             $ref: "#/components/schemas/OverridableField"
+        survey:
+          $ref: "#/components/schemas/Survey"
 
     JobTemplateUpdate:
       type: object
@@ -4652,6 +4706,8 @@ components:
           uniqueItems: true
           items:
             $ref: "#/components/schemas/OverridableField"
+        survey:
+          $ref: "#/components/schemas/Survey"
 
     JobTemplateList:
       type: object
@@ -4676,6 +4732,9 @@ components:
             - $ref: "#/components/schemas/Variables"
           description: |
             Merged over the template's extra vars (top-level keys replace).
+            Answers to the template's survey are accepted even if the
+            template doesn't prompt for extra vars, and must be answers the
+            survey accepts.
             Names starting with `ansible_` and keys or string values with
             Jinja (`{{`, `{%` or `{#`) are refused: Ansible would use them
             to connect, or evaluate them, with the job's credentials at hand.
